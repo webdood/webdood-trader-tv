@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'unsafe-inline' https://s3.tradingview.com; frame-src https://s3.tradingview.com https://*.tradingview.com; style-src 'self' 'unsafe-inline'; img-src * data:; connect-src *;" />
+  <title>Economic Calendar</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bb-dark:    #0d1117;
+      --bb-mid:     #333333;
+      --bb-light:   #888888;
+      --bb-text:    #cccccc;
+      --bb-white:   #f0f0f0;
+      --bb-orange:  #f58220;
+      --bb-red:     #d32f2f;
+      --titlebar-h: 32px;
+    }
+
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bb-dark); font-family: "Segoe UI", sans-serif; user-select: none; }
+
+    #titlebar {
+      position: absolute; top: 0; left: 0; right: 0; height: var(--titlebar-h);
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(13,17,23,0.97); border-bottom: 1px solid rgba(255,255,255,0.06);
+      z-index: 100; -webkit-app-region: drag; padding: 0 6px;
+    }
+    #titlebar-left  { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+    #titlebar-label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: var(--bb-white); text-transform: uppercase; padding-left: 4px; -webkit-app-region: drag; }
+    #titlebar-right { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+
+    .tb-btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--bb-text); cursor: pointer; border-radius: 4px; transition: background 0.15s, color 0.15s; }
+    .tb-btn:hover          { background: rgba(255,255,255,0.10); color: var(--bb-white); }
+    .tb-btn.close:hover    { background: var(--bb-red); color: #fff; }
+    .tb-btn svg            { width: 14px; height: 14px; }
+    .tb-btn.pinned svg     { color: var(--bb-orange); }
+
+    #widget-wrap {
+      position: absolute; top: var(--titlebar-h); left: 0; right: 0; bottom: 0; overflow: hidden;
+    }
+    .tradingview-widget-container, .tradingview-widget-container__widget { width: 100% !important; height: 100% !important; }
+  </style>
+</head>
+<body>
+
+  <div id="titlebar">
+    <div id="titlebar-left">
+      <span id="titlebar-label">Economic Calendar</span>
+    </div>
+    <div id="titlebar-right">
+      <button class="tb-btn pinned" id="btn-pin" title="Toggle always-on-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 L12 12"/><path d="M18 8 L18 12 L6 12 L6 8"/><path d="M12 12 L12 22"/>
+        </svg>
+      </button>
+      <button class="tb-btn" id="btn-min" title="Minimize">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="6" y1="12" x2="18" y2="12"/>
+        </svg>
+      </button>
+      <button class="tb-btn" id="btn-devtools" title="Open DevTools" style="font-size:9px;font-weight:700;letter-spacing:0.5px;width:auto;padding:0 5px;">DEV</button>
+      <button class="tb-btn close" id="btn-close" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="widget-wrap">
+    <div class="tradingview-widget-container" id="tv-widget-container">
+      <div class="tradingview-widget-container__widget"></div>
+    </div>
+  </div>
+
+  <script>
+    ///////////////////////////////////////////////////////////////////
+    // CalendarApp - singleton controller                            //
+    ///////////////////////////////////////////////////////////////////
+    const CalendarApp = (() => {
+
+      /////////////////////////////////////////////////////////////////
+      // loadWidget                                                   //
+      /////////////////////////////////////////////////////////////////
+      function loadWidget() {
+        const wrap = document.getElementById("widget-wrap");
+        wrap.innerHTML = `
+          <div class="tradingview-widget-container" id="tv-widget-container">
+            <div class="tradingview-widget-container__widget"></div>
+          </div>`;
+
+        const script     = document.createElement("script");
+        script.type      = "text/javascript";
+        script.src       = "https://s3.tradingview.com/external-embedding/embed-widget-events.js";
+        script.async     = true;
+        script.innerHTML = JSON.stringify({
+          colorTheme:        "dark",
+          isTransparent:     false,
+          width:             "100%",
+          height:            "100%",
+          locale:            "en",
+          importanceFilter:  "-1,0,1",
+          countryFilter:     "us",
+        });
+
+        document.getElementById("tv-widget-container").appendChild(script);
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // bindTitlebarButtons                                          //
+      /////////////////////////////////////////////////////////////////
+      function bindTitlebarButtons() {
+        const pinBtn = document.getElementById("btn-pin");
+
+        document.getElementById("btn-min").addEventListener("click",
+          () => window.electronAPI?.toolCmd("calendar", "minimize"));
+
+        document.getElementById("btn-close").addEventListener("click",
+          () => window.electronAPI?.toolCmd("calendar", "close"));
+
+        pinBtn.addEventListener("click",
+          () => window.electronAPI?.toolCmd("calendar", "toggle-pin"));
+
+        document.getElementById("btn-devtools").addEventListener("click",
+          () => window.electronAPI?.toolCmd("calendar", "devtools"));
+
+        window.electronAPI?.onToolPinChanged(
+          (isPinned) => pinBtn.classList.toggle("pinned", isPinned));
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // init                                                         //
+      /////////////////////////////////////////////////////////////////
+      function init() {
+        bindTitlebarButtons();
+        loadWidget();
+      }
+
+      return { init };
+
+    })();
+
+    ///////////////////////////////////////////////////////////////////
+    // ****                                                           //
+    ///////////////////////////////////////////////////////////////////
+    CalendarApp.init();
+  </script>
+</body>
+</html>

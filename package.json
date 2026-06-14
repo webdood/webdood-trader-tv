@@ -1,0 +1,45 @@
+{
+  "name": "webdood-bloombergtv",
+  "version": "2.4.0",
+  "description": "Frameless, always-on-top Electron app that streams Bloomberg TV live via HLS",
+  "main": "lib/index.js",
+  "bin": {
+    "webdood-bloombergtv": "bin/cli.js"
+  },
+  "scripts": {
+    "start": "electron app/main.js",
+    "postinstall": "node scripts/create-shortcut.js",
+    "create-shortcut": "node scripts/create-shortcut.js"
+  },
+  "files": [
+    "app/",
+    "lib/",
+    "bin/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "bloomberg",
+    "tv",
+    "live",
+    "stream",
+    "electron",
+    "hls",
+    "finance",
+    "trading",
+    "webdood"
+  ],
+  "author": "Shannon",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": ""
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "electron": "^41.0.0"
+  }
+}

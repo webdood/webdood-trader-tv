@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src * data: https:; connect-src https://api.stocktwits.com https://avatars.stocktwits-cdn.com https://logos.stocktwits-cdn.com https://media.stocktwits-cdn.com;" />
+  <title>StockTwits</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bb-dark:    #0d1117;
+      --bb-mid:     #333333;
+      --bb-light:   #888888;
+      --bb-text:    #cccccc;
+      --bb-white:   #f0f0f0;
+      --bb-orange:  #f58220;
+      --bb-red:     #d32f2f;
+      --bb-bull:    #26a69a;
+      --bb-bear:    #ef5350;
+      --titlebar-h: 32px;
+      --tabbar-h:   36px;
+    }
+
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bb-dark); font-family: "Segoe UI", sans-serif; user-select: none; color: var(--bb-text); }
+
+    /* ============================================================ */
+    /* TITLEBAR                                                      */
+    /* ============================================================ */
+    #titlebar {
+      position: absolute; top: 0; left: 0; right: 0; height: var(--titlebar-h);
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(13,17,23,0.97); border-bottom: 1px solid rgba(255,255,255,0.06);
+      z-index: 100; -webkit-app-region: drag; padding: 0 6px;
+    }
+    #titlebar-left  { display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; }
+    #titlebar-label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: var(--bb-white); text-transform: uppercase; padding-left: 4px; -webkit-app-region: drag; }
+    #titlebar-right { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+
+    .tb-btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--bb-text); cursor: pointer; border-radius: 4px; transition: background 0.15s, color 0.15s; }
+    .tb-btn:hover       { background: rgba(255,255,255,0.10); color: var(--bb-white); }
+    .tb-btn.close:hover { background: var(--bb-red); color: #fff; }
+    .tb-btn svg         { width: 14px; height: 14px; }
+    .tb-btn.pinned svg  { color: var(--bb-orange); }
+    #btn-devtools       { font-size: 9px; font-weight: 700; letter-spacing: 0.5px; width: auto; padding: 0 5px; }
+
+    /* ============================================================ */
+    /* SYMBOL BAR                                                    */
+    /* ============================================================ */
+    #sym-bar {
+      position: absolute; top: var(--titlebar-h); left: 0; right: 0; height: var(--tabbar-h);
+      display: flex; align-items: center; gap: 4px; padding: 0 8px;
+      background: rgba(13,17,23,0.95); border-bottom: 1px solid rgba(255,255,255,0.06);
+      z-index: 90; overflow-x: auto; overflow-y: hidden;
+    }
+    #sym-bar::-webkit-scrollbar { height: 2px; }
+    #sym-bar::-webkit-scrollbar-thumb { background: var(--bb-mid); }
+
+    .sym-btn {
+      height: 22px; padding: 0 9px; flex-shrink: 0;
+      border: 1px solid var(--bb-mid); background: rgba(255,255,255,0.04);
+      color: var(--bb-light); border-radius: 3px; cursor: pointer;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+      transition: all 0.15s;
+    }
+    .sym-btn:hover  { background: rgba(255,255,255,0.10); color: var(--bb-white); border-color: var(--bb-light); }
+    .sym-btn.active { background: var(--bb-orange); color: #fff; border-color: var(--bb-orange); }
+
+    #sym-input {
+      height: 22px; width: 72px; padding: 0 7px; margin-left: auto; flex-shrink: 0;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--bb-mid);
+      border-radius: 3px; color: var(--bb-white); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.5px; text-transform: uppercase; outline: none;
+    }
+    #sym-input:focus   { border-color: var(--bb-orange); }
+    #sym-input::placeholder { color: var(--bb-light); text-transform: none; font-weight: 400; }
+    #btn-go {
+      height: 22px; padding: 0 8px; flex-shrink: 0;
+      background: var(--bb-orange); border: none; border-radius: 3px;
+      color: #fff; font-size: 10px; font-weight: 700; cursor: pointer; transition: opacity 0.15s;
+    }
+    #btn-go:hover { opacity: 0.85; }
+
+    /* ============================================================ */
+    /* STATUS BAR                                                    */
+    /* ============================================================ */
+    #status-bar {
+      position: absolute;
+      top: calc(var(--titlebar-h) + var(--tabbar-h));
+      left: 0; right: 0; height: 20px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 10px;
+      background: rgba(0,0,0,0.25);
+      font-size: 9px; color: var(--bb-light); letter-spacing: 0.4px;
+      z-index: 80;
+    }
+    #status-sym  { font-weight: 700; color: var(--bb-orange); }
+    #status-info { }
+    #status-age  { }
+
+    /* ============================================================ */
+    /* FEED                                                          */
+    /* ============================================================ */
+    #feed {
+      position: absolute;
+      top: calc(var(--titlebar-h) + var(--tabbar-h) + 20px);
+      left: 0; right: 0; bottom: 0;
+      overflow-y: auto; overflow-x: hidden;
+    }
+    #feed::-webkit-scrollbar       { width: 4px; }
+    #feed::-webkit-scrollbar-track { background: transparent; }
+    #feed::-webkit-scrollbar-thumb { background: var(--bb-mid); border-radius: 2px; }
+
+    /* ============================================================ */
+    /* TWEET CARD                                                    */
+    /* ============================================================ */
+    .card {
+      display: flex; gap: 9px;
+      padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.05);
+      animation: fadeIn 0.25s ease;
+    }
+    .card:hover     { background: rgba(255,255,255,0.03); }
+    .card.new-flash { animation: newFlash 0.6s ease; }
+
+    @keyframes fadeIn   { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+    @keyframes newFlash { 0% { background: rgba(245,130,32,0.18); } 100% { background: transparent; } }
+
+    .card-avatar { flex-shrink: 0; }
+    .card-avatar img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--bb-mid); }
+
+    .card-body    { flex: 1; min-width: 0; }
+    .card-header  { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; flex-wrap: wrap; }
+    .card-user    { font-size: 11px; font-weight: 700; color: var(--bb-white); }
+    .card-handle  { font-size: 10px; color: var(--bb-light); }
+    .card-time    { font-size: 9px; color: var(--bb-light); margin-left: auto; white-space: nowrap; }
+
+    .card-sentiment {
+      display: inline-block; font-size: 9px; font-weight: 700; padding: 1px 5px;
+      border-radius: 2px; margin-left: 4px; letter-spacing: 0.5px;
+    }
+    .card-sentiment.bull { background: rgba(38,166,154,0.25); color: var(--bb-bull); }
+    .card-sentiment.bear { background: rgba(239,83,80,0.25);  color: var(--bb-bear); }
+
+    .card-text {
+      font-size: 11.5px; line-height: 1.5; color: var(--bb-text);
+      word-break: break-word; white-space: pre-wrap;
+    }
+    .card-text .cashtag { color: var(--bb-orange); font-weight: 600; cursor: pointer; }
+    .card-text .cashtag:hover { text-decoration: underline; }
+
+    .card-thumb {
+      margin-top: 6px; max-width: 100%; max-height: 140px;
+      border-radius: 4px; object-fit: cover; display: block;
+      border: 1px solid rgba(255,255,255,0.08);
+      cursor: pointer;
+    }
+
+    /* ============================================================ */
+    /* EMPTY / LOADING STATE                                         */
+    /* ============================================================ */
+    #feed-msg {
+      display: flex; align-items: center; justify-content: center;
+      height: 80px; color: var(--bb-light); font-size: 12px; letter-spacing: 0.3px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ============================================================ -->
+  <!-- TITLEBAR                                                      -->
+  <!-- ============================================================ -->
+  <div id="titlebar">
+    <div id="titlebar-left">
+      <span id="titlebar-label">StockTwits</span>
+    </div>
+    <div id="titlebar-right">
+      <button class="tb-btn" id="btn-devtools" title="Open DevTools">DEV</button>
+      <button class="tb-btn pinned" id="btn-pin" title="Toggle always-on-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 L12 12"/><path d="M18 8 L18 12 L6 12 L6 8"/><path d="M12 12 L12 22"/>
+        </svg>
+      </button>
+      <button class="tb-btn" id="btn-min" title="Minimize">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="6" y1="12" x2="18" y2="12"/>
+        </svg>
+      </button>
+      <button class="tb-btn close" id="btn-close" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- SYMBOL BAR                                                    -->
+  <!-- ============================================================ -->
+  <div id="sym-bar">
+    <!-- quick-pick buttons injected by buildSymBar() -->
+    <input type="text" id="sym-input" placeholder="Symbol" maxlength="10" />
+    <button id="btn-go">Go</button>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- STATUS BAR                                                    -->
+  <!-- ============================================================ -->
+  <div id="status-bar">
+    <span><span id="status-sym">$SPY</span>&nbsp;<span id="status-info"></span></span>
+    <span id="status-age"></span>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- FEED                                                          -->
+  <!-- ============================================================ -->
+  <div id="feed">
+    <div id="feed-msg">Loading…</div>
+  </div>
+
+  <script>
+    ///////////////////////////////////////////////////////////////////
+    // StockTwitsApp - singleton controller                          //
+    ///////////////////////////////////////////////////////////////////
+    const StockTwitsApp = (() => {
+
+      ///////////////////////////////////////////////////////////////////
+      // CONFIG                                                         //
+      ///////////////////////////////////////////////////////////////////
+      const POLL_MS    = 60_000;
+      const API_BASE   = "https://api.stocktwits.com/api/2/streams/symbol";
+      const QUICKPICKS = ["SPY", "QQQ", "DJI", "NVDA", "TSLA", "AAPL", "BTC.X"];
+
+      let _symbol      = "SPY";
+      let _pollTimer   = null;
+      let _seenIds     = new Set();
+      let _lastFetchTs = null;
+
+      ///////////////////////////////////////////////////////////////////
+      // relTime - format ISO timestamp as "Xm ago" etc.              //
+      ///////////////////////////////////////////////////////////////////
+      function relTime(iso) {
+        const delta = (Date.now() - new Date(iso).getTime()) / 1000;
+        if (delta < 60)   return `${Math.round(delta)}s ago`;
+        if (delta < 3600) return `${Math.round(delta / 60)}m ago`;
+        if (delta < 86400)return `${Math.round(delta / 3600)}h ago`;
+        return `${Math.round(delta / 86400)}d ago`;
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // renderTokens - render tokenized_body to HTML                  //
+      ///////////////////////////////////////////////////////////////////
+      function renderTokens(tokens) {
+        return tokens.map((tok) => {
+          if (tok.type === "cashTag") {
+            const sym = tok.data.symbol;
+            return `<span class="cashtag" data-sym="${sym}">$${sym}</span>`;
+          }
+          if (tok.type === "mention") {
+            return `<span style="color:#7ec8f5">@${tok.data.username}</span>`;
+          }
+          if (tok.type === "link") {
+            return `<a href="#" style="color:#7ec8f5;text-decoration:none">${tok.data.title || tok.data.url}</a>`;
+          }
+          // plain text - escape HTML
+          const div = document.createElement("div");
+          div.textContent = tok.data.text || "";
+          return div.innerHTML;
+        }).join("");
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // buildCard - create DOM node for one message                   //
+      ///////////////////////////////////////////////////////////////////
+      function buildCard(msg, isNew) {
+        const sentiment = msg.entities?.sentiment?.basic;   // "Bullish" | "Bearish" | null
+        const thumb     = msg.entities?.chart?.thumb;
+
+        const card      = document.createElement("div");
+        card.className  = "card" + (isNew ? " new-flash" : "");
+
+        let sentimentHtml = "";
+        if (sentiment === "Bullish") sentimentHtml = `<span class="card-sentiment bull">▲ BULL</span>`;
+        if (sentiment === "Bearish") sentimentHtml = `<span class="card-sentiment bear">▼ BEAR</span>`;
+
+        let thumbHtml = "";
+        if (thumb) thumbHtml = `<img class="card-thumb" src="${thumb}" alt="chart" loading="lazy" />`;
+
+        card.innerHTML = `
+          <div class="card-avatar">
+            <img src="${msg.user.avatar_url_ssl}" alt="" loading="lazy" />
+          </div>
+          <div class="card-body">
+            <div class="card-header">
+              <span class="card-user">${msg.user.name}</span>
+              <span class="card-handle">@${msg.user.username}</span>
+              ${sentimentHtml}
+              <span class="card-time">${relTime(msg.created_at)}</span>
+            </div>
+            <div class="card-text">${renderTokens(msg.tokenized_body)}</div>
+            ${thumbHtml}
+          </div>`;
+
+        // cashtag click → switch symbol
+        card.querySelectorAll(".cashtag").forEach((el) => {
+          el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            switchSymbol(el.dataset.sym);
+          });
+        });
+
+        return card;
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // fetchFeed - poll the API and update the feed                  //
+      ///////////////////////////////////////////////////////////////////
+      async function fetchFeed() {
+        const url = `${API_BASE}/${encodeURIComponent(_symbol)}.json`;
+        let data;
+
+        try {
+          const res  = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          data = await res.json();
+        } catch (err) {
+          setStatusInfo(`⚠ ${err.message}`);
+          return;
+        }
+
+        _lastFetchTs = Date.now();
+
+        const msgs    = data.messages || [];
+        const sym     = data.symbol;
+
+        // update status bar
+        document.getElementById("status-sym").textContent  = `$${sym.symbol}`;
+        setStatusInfo(sym.title ? `— ${sym.title}` : "");
+
+        // separate new vs seen
+        const newMsgs = msgs.filter((m) => !_seenIds.has(m.id));
+        newMsgs.forEach((m) => _seenIds.add(m.id));
+
+        const feed    = document.getElementById("feed");
+        const feedMsg = document.getElementById("feed-msg");
+
+        // first load
+        if (_seenIds.size === newMsgs.length) {
+          feed.innerHTML = "";
+          msgs.forEach((m) => feed.appendChild(buildCard(m, false)));
+        } else if (newMsgs.length > 0) {
+          // prepend new messages
+          const frag = document.createDocumentFragment();
+          newMsgs.forEach((m) => frag.appendChild(buildCard(m, true)));
+          feed.insertBefore(frag, feed.firstChild);
+          trimFeed(feed, 200);
+        }
+
+        if (feed.children.length === 0) {
+          feedMsg.textContent = "No messages found.";
+          feed.appendChild(feedMsg);
+        }
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // trimFeed - cap total cards to avoid memory bloat              //
+      ///////////////////////////////////////////////////////////////////
+      function trimFeed(feed, max) {
+        while (feed.children.length > max) feed.removeChild(feed.lastChild);
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // tickAge - update the "last updated Xs ago" counter            //
+      ///////////////////////////////////////////////////////////////////
+      function tickAge() {
+        if (!_lastFetchTs) return;
+        const s = Math.round((Date.now() - _lastFetchTs) / 1000);
+        document.getElementById("status-age").textContent =
+          s < 5 ? "just updated" : `updated ${s}s ago`;
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // setStatusInfo                                                  //
+      ///////////////////////////////////////////////////////////////////
+      function setStatusInfo(txt) {
+        document.getElementById("status-info").textContent = txt;
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // switchSymbol - change active symbol, restart poll             //
+      ///////////////////////////////////////////////////////////////////
+      function switchSymbol(sym) {
+        sym = sym.trim().toUpperCase().replace(/^\$/, "");
+        if (!sym) return;
+        _symbol  = sym;
+        _seenIds = new Set();
+
+        // highlight quick-pick if matched
+        document.querySelectorAll(".sym-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.sym === sym);
+        });
+
+        document.getElementById("status-sym").textContent = `$${sym}`;
+        document.getElementById("feed").innerHTML = `<div id="feed-msg">Loading…</div>`;
+
+        if (_pollTimer) clearInterval(_pollTimer);
+        fetchFeed();
+        _pollTimer = setInterval(fetchFeed, POLL_MS);
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // buildSymBar - inject quick-pick buttons                       //
+      ///////////////////////////////////////////////////////////////////
+      function buildSymBar() {
+        const bar    = document.getElementById("sym-bar");
+        const input  = document.getElementById("sym-input");
+
+        QUICKPICKS.forEach((sym) => {
+          const btn      = document.createElement("button");
+          btn.className  = "sym-btn" + (sym === _symbol ? " active" : "");
+          btn.textContent = sym;
+          btn.dataset.sym = sym;
+          btn.addEventListener("click", () => switchSymbol(sym));
+          bar.insertBefore(btn, input);
+        });
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // bindSymInput                                                   //
+      ///////////////////////////////////////////////////////////////////
+      function bindSymInput() {
+        const input = document.getElementById("sym-input");
+        const btnGo = document.getElementById("btn-go");
+
+        function go() {
+          const v = input.value.trim();
+          if (v) { input.value = ""; switchSymbol(v); }
+        }
+        btnGo.addEventListener("click", go);
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // bindTitlebarButtons                                            //
+      ///////////////////////////////////////////////////////////////////
+      function bindTitlebarButtons() {
+        const pinBtn = document.getElementById("btn-pin");
+
+        document.getElementById("btn-devtools").addEventListener("click",
+          () => window.electronAPI?.toolCmd("stocktwits", "devtools"));
+
+        document.getElementById("btn-min").addEventListener("click",
+          () => window.electronAPI?.toolCmd("stocktwits", "minimize"));
+
+        document.getElementById("btn-close").addEventListener("click",
+          () => window.electronAPI?.toolCmd("stocktwits", "close"));
+
+        pinBtn.addEventListener("click",
+          () => window.electronAPI?.toolCmd("stocktwits", "toggle-pin"));
+
+        window.electronAPI?.onToolPinChanged(
+          (isPinned) => pinBtn.classList.toggle("pinned", isPinned));
+      }
+
+      ///////////////////////////////////////////////////////////////////
+      // init                                                           //
+      ///////////////////////////////////////////////////////////////////
+      function init() {
+        buildSymBar();
+        bindSymInput();
+        bindTitlebarButtons();
+
+        // age ticker every 5s
+        setInterval(tickAge, 5_000);
+
+        switchSymbol(_symbol);
+      }
+
+      return { init };
+
+    })();
+
+    ///////////////////////////////////////////////////////////////////
+    // ****                                                           //
+    ///////////////////////////////////////////////////////////////////
+    StockTwitsApp.init();
+  </script>
+</body>
+</html>

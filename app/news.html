@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self';
+                 script-src 'self' 'unsafe-inline' https://s3.tradingview.com;
+                 frame-src https://s3.tradingview.com https://*.tradingview.com https://www.tradingview-widget.com https://*.tradingview-widget.com https://unusualwhales.com https://*.unusualwhales.com;
+                 style-src 'self' 'unsafe-inline';
+                 img-src * data:;
+                 connect-src *;" />
+  <title>News</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bb-dark:    #0d1117;
+      --bb-mid:     #333333;
+      --bb-light:   #888888;
+      --bb-text:    #cccccc;
+      --bb-white:   #f0f0f0;
+      --bb-orange:  #f58220;
+      --bb-red:     #d32f2f;
+      --bb-green:   #26a69a;
+      --titlebar-h: 32px;
+      --tabbar-h:   32px;
+    }
+
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bb-dark); font-family: "Segoe UI", sans-serif; user-select: none; }
+
+    /* ============================================================ */
+    /* TITLEBAR                                                      */
+    /* ============================================================ */
+    #titlebar {
+      position: absolute; top: 0; left: 0; right: 0; height: var(--titlebar-h);
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(13,17,23,0.97); border-bottom: 1px solid rgba(255,255,255,0.06);
+      z-index: 100; -webkit-app-region: drag; padding: 0 6px;
+    }
+    #titlebar-left  { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+    #titlebar-label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: var(--bb-white); text-transform: uppercase; padding-left: 4px; -webkit-app-region: drag; }
+    #titlebar-right { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+
+    .tb-btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--bb-text); cursor: pointer; border-radius: 4px; transition: background 0.15s, color 0.15s; }
+    .tb-btn:hover       { background: rgba(255,255,255,0.10); color: var(--bb-white); }
+    .tb-btn.close:hover { background: var(--bb-red); color: #fff; }
+    .tb-btn svg         { width: 14px; height: 14px; }
+    .tb-btn.pinned svg  { color: var(--bb-orange); }
+    #btn-devtools       { font-size: 9px; font-weight: 700; letter-spacing: 0.5px; width: auto; padding: 0 5px; }
+
+    /* ============================================================ */
+    /* TAB BAR                                                       */
+    /* ============================================================ */
+    #tab-bar {
+      position: absolute; top: var(--titlebar-h); left: 0; right: 0; height: var(--tabbar-h);
+      display: flex; align-items: center; gap: 3px; padding: 0 8px;
+      background: rgba(13,17,23,0.95); border-bottom: 1px solid rgba(255,255,255,0.06);
+      z-index: 90;
+    }
+
+    .tab-btn {
+      height: 22px; padding: 0 10px; flex-shrink: 0;
+      border: 1px solid var(--bb-mid); background: rgba(255,255,255,0.04);
+      color: var(--bb-light); border-radius: 3px; cursor: pointer;
+      font-size: 10px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover  { background: rgba(255,255,255,0.10); color: var(--bb-white); border-color: var(--bb-light); }
+    .tab-btn.active { background: var(--bb-orange); color: #fff; border-color: var(--bb-orange); }
+
+    #symbol-wrap { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+    #symbol-wrap.hidden { display: none; }
+
+    #symbol-input {
+      height: 22px; width: 80px; padding: 0 7px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--bb-mid);
+      border-radius: 3px; color: var(--bb-white); font-size: 11px; font-weight: 600;
+      letter-spacing: 0.5px; text-transform: uppercase; outline: none;
+    }
+    #symbol-input:focus { border-color: var(--bb-orange); }
+    #symbol-input::placeholder { color: var(--bb-light); text-transform: none; font-weight: 400; }
+
+    #btn-symbol {
+      height: 22px; padding: 0 8px;
+      background: var(--bb-orange); border: none; border-radius: 3px;
+      color: #fff; font-size: 10px; font-weight: 700; cursor: pointer; transition: opacity 0.15s;
+    }
+    #btn-symbol:hover { opacity: 0.85; }
+
+    /* ============================================================ */
+    /* WIDGET AREA                                                   */
+    /* ============================================================ */
+    #widget-wrap {
+      position: absolute;
+      top: calc(var(--titlebar-h) + var(--tabbar-h));
+      left: 0; right: 0; bottom: 0; overflow: hidden;
+    }
+
+    .tradingview-widget-container,
+    .tradingview-widget-container__widget { width: 100% !important; height: 100% !important; }
+
+    /* ============================================================ */
+    /* STOCKTWITS NATIVE FEED                                        */
+    /* ============================================================ */
+    #st-feed {
+      width: 100%; height: 100%; overflow-y: auto;
+      background: var(--bb-dark); padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 1px;
+    }
+    #st-feed::-webkit-scrollbar       { width: 5px; }
+    #st-feed::-webkit-scrollbar-track { background: transparent; }
+    #st-feed::-webkit-scrollbar-thumb { background: var(--bb-mid); border-radius: 3px; }
+
+    #st-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 0 8px; margin-bottom: 4px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      flex-shrink: 0;
+    }
+    #st-title    { font-size: 12px; font-weight: 700; color: var(--bb-orange); letter-spacing: 0.5px; }
+    #st-count    { font-size: 10px; color: var(--bb-light); }
+
+    #btn-st-refresh {
+      height: 20px; padding: 0 8px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--bb-mid);
+      border-radius: 3px; color: var(--bb-text); font-size: 10px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s;
+    }
+    #btn-st-refresh:hover { background: rgba(255,255,255,0.14); color: var(--bb-white); }
+
+    .st-msg {
+      padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.05);
+      flex-shrink: 0;
+    }
+    .st-msg:last-child { border-bottom: none; }
+
+    .st-msg-top  { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .st-avatar   { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--bb-mid); flex-shrink: 0; }
+    .st-username { font-size: 11px; font-weight: 700; color: var(--bb-orange); }
+    .st-time     { font-size: 10px; color: var(--bb-light); margin-left: auto; }
+
+    .st-sentiment-bull { font-size: 9px; font-weight: 700; color: var(--bb-green); background: rgba(38,166,154,0.15); border: 1px solid rgba(38,166,154,0.3); border-radius: 3px; padding: 1px 5px; }
+    .st-sentiment-bear { font-size: 9px; font-weight: 700; color: #ef5350; background: rgba(239,83,80,0.15); border: 1px solid rgba(239,83,80,0.3); border-radius: 3px; padding: 1px 5px; }
+
+    .st-body { font-size: 11px; color: var(--bb-text); line-height: 1.5; word-break: break-word; user-select: text; }
+    .st-body a { color: var(--bb-orange); text-decoration: none; }
+    .st-body a:hover { text-decoration: underline; }
+
+    .st-error { padding: 20px; text-align: center; color: var(--bb-light); font-size: 12px; }
+    .st-loading { padding: 20px; text-align: center; color: var(--bb-light); font-size: 12px; }
+  </style>
+</head>
+<body>
+
+  <!-- ============================================================ -->
+  <!-- TITLEBAR                                                      -->
+  <!-- ============================================================ -->
+  <div id="titlebar">
+    <div id="titlebar-left">
+      <span id="titlebar-label">News</span>
+    </div>
+    <div id="titlebar-right">
+      <button class="tb-btn" id="btn-devtools" title="Open DevTools">DEV</button>
+      <button class="tb-btn pinned" id="btn-pin" title="Toggle always-on-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 L12 12"/><path d="M18 8 L18 12 L6 12 L6 8"/><path d="M12 12 L12 22"/>
+        </svg>
+      </button>
+      <button class="tb-btn" id="btn-min" title="Minimize">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="6" y1="12" x2="18" y2="12"/>
+        </svg>
+      </button>
+      <button class="tb-btn close" id="btn-close" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- TAB BAR                                                       -->
+  <!-- ============================================================ -->
+  <div id="tab-bar">
+    <div id="symbol-wrap" class="hidden">
+      <input type="text" id="symbol-input" placeholder="Symbol" maxlength="10" />
+      <button id="btn-symbol">Go</button>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- WIDGET AREA                                                   -->
+  <!-- ============================================================ -->
+  <div id="widget-wrap"></div>
+
+  <script>
+    ///////////////////////////////////////////////////////////////////
+    // NewsApp - singleton controller                                //
+    ///////////////////////////////////////////////////////////////////
+    const NewsApp = (() => {
+
+      ///////////////////////////////////////////////////////////////////
+      // SOURCES config                                                //
+      // type: "tradingview" | "tradingview-market" | "stocktwits-api" //
+      ///////////////////////////////////////////////////////////////////
+      const SOURCES = [
+        {
+          key:          "tv-market",
+          label:        "Top Stories",
+          type:         "tradingview-market",
+          symbolFilter: false,
+        },
+        {
+          key:           "stocktwits",
+          label:         "StockTwits",
+          type:          "stocktwits-api",
+          symbolFilter:  true,
+          defaultSymbol: "SPY",
+        },
+        {
+          key:          "unusual",
+          label:        "Whale Activity",
+          type:         "iframe",
+          symbolFilter: false,
+          url:          "https://unusualwhales.com/flow",
+        },
+      ];
+
+      let _currentKey    = SOURCES[0].key;
+      let _currentSymbol = SOURCES[0].defaultSymbol || "SPY";
+
+      /////////////////////////////////////////////////////////////////
+      // loadTradingViewNews - symbol-filtered TV news timeline       //
+      /////////////////////////////////////////////////////////////////
+      function loadTradingViewNews(symbol) {
+        const wrap = document.getElementById("widget-wrap");
+        wrap.innerHTML = `
+          <div class="tradingview-widget-container" id="tv-widget-container">
+            <div class="tradingview-widget-container__widget"></div>
+          </div>`;
+
+        const script     = document.createElement("script");
+        script.type      = "text/javascript";
+        script.src       = "https://s3.tradingview.com/external-embedding/embed-widget-timeline.js";
+        script.async     = true;
+        script.innerHTML = JSON.stringify({
+          feedMode:      "symbol",
+          symbol:        symbol || _currentSymbol,
+          colorTheme:    "dark",
+          isTransparent: false,
+          displayMode:   "regular",
+          width:         "100%",
+          height:        "100%",
+          locale:        "en",
+        });
+
+        document.getElementById("tv-widget-container").appendChild(script);
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // loadTradingViewMarket - all-market TV news timeline          //
+      /////////////////////////////////////////////////////////////////
+      function loadTradingViewMarket() {
+        const wrap = document.getElementById("widget-wrap");
+        wrap.innerHTML = `
+          <div class="tradingview-widget-container" id="tv-widget-container">
+            <div class="tradingview-widget-container__widget"></div>
+          </div>`;
+
+        const script     = document.createElement("script");
+        script.type      = "text/javascript";
+        script.src       = "https://s3.tradingview.com/external-embedding/embed-widget-timeline.js";
+        script.async     = true;
+        script.innerHTML = JSON.stringify({
+          feedMode:      "all_symbols",
+          colorTheme:    "dark",
+          isTransparent: false,
+          displayMode:   "regular",
+          width:         "100%",
+          height:        "100%",
+          locale:        "en",
+        });
+
+        document.getElementById("tv-widget-container").appendChild(script);
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // loadStockTwits - fetch public API, render native feed        //
+      /////////////////////////////////////////////////////////////////
+      function loadStockTwits(symbol) {
+        const sym  = (symbol || _currentSymbol).toUpperCase();
+        const wrap = document.getElementById("widget-wrap");
+
+        wrap.innerHTML = `
+          <div id="st-feed">
+            <div id="st-header">
+              <span id="st-title">$${sym}</span>
+              <span id="st-count"></span>
+              <button id="btn-st-refresh">Refresh</button>
+            </div>
+            <div class="st-loading">Loading...</div>
+          </div>`;
+
+        document.getElementById("btn-st-refresh").addEventListener("click",
+          () => fetchStockTwits(sym));
+
+        fetchStockTwits(sym);
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // fetchStockTwits - hit public API endpoint, render messages   //
+      /////////////////////////////////////////////////////////////////
+      function fetchStockTwits(sym) {
+        const feed   = document.getElementById("st-feed");
+        const count  = document.getElementById("st-count");
+        const url    = `https://api.stocktwits.com/api/2/streams/symbol/${sym}.json`;
+
+        // remove old messages, keep header
+        const header = document.getElementById("st-header");
+        while (feed.lastChild && feed.lastChild !== header) feed.removeChild(feed.lastChild);
+        feed.insertAdjacentHTML("beforeend", `<div class="st-loading">Loading...</div>`);
+
+        fetch(url)
+          .then((r) => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json();
+          })
+          .then((data) => {
+            // clear loading
+            while (feed.lastChild && feed.lastChild !== header) feed.removeChild(feed.lastChild);
+
+            const messages = data.messages || [];
+            count.textContent = `${messages.length} messages`;
+
+            if (!messages.length) {
+              feed.insertAdjacentHTML("beforeend", `<div class="st-error">No messages found for $${sym}</div>`);
+              return;
+            }
+
+            messages.forEach((msg) => {
+              const sentiment = msg.entities?.sentiment?.basic;
+              const sentBadge = sentiment === "Bullish"
+                ? `<span class="st-sentiment-bull">▲ Bull</span>`
+                : sentiment === "Bearish"
+                ? `<span class="st-sentiment-bear">▼ Bear</span>`
+                : "";
+
+              const avatar  = msg.user?.avatar_url_ssl || msg.user?.avatar_url || "";
+              const name    = msg.user?.username || "unknown";
+              const time    = formatAge(msg.created_at);
+              const body    = linkifyBody(msg.body || "");
+
+              const html = `
+                <div class="st-msg">
+                  <div class="st-msg-top">
+                    ${avatar ? `<img class="st-avatar" src="${avatar}" alt="" />` : `<div class="st-avatar"></div>`}
+                    <span class="st-username">@${name}</span>
+                    ${sentBadge}
+                    <span class="st-time">${time}</span>
+                  </div>
+                  <div class="st-body">${body}</div>
+                </div>`;
+
+              feed.insertAdjacentHTML("beforeend", html);
+            });
+          })
+          .catch((err) => {
+            while (feed.lastChild && feed.lastChild !== header) feed.removeChild(feed.lastChild);
+            feed.insertAdjacentHTML("beforeend",
+              `<div class="st-error">Error: ${err.message}<br/>StockTwits may be rate-limiting.<br/>Try again in a moment.</div>`);
+          });
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // formatAge - "3m ago", "2h ago", etc.                         //
+      /////////////////////////////////////////////////////////////////
+      function formatAge(iso) {
+        if (!iso) return "";
+        const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+        if (diff < 60)   return `${Math.floor(diff)}s ago`;
+        if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+        if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+        return `${Math.floor(diff / 86400)}d ago`;
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // linkifyBody - turn $SYMBOL and URLs into links               //
+      /////////////////////////////////////////////////////////////////
+      function linkifyBody(text) {
+        // escape HTML first
+        text = text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+        // URLs
+        text = text.replace(/(https?:\/\/[^\s]+)/g,
+          '<a href="$1" target="_blank">$1</a>');
+        // $TICKER
+        text = text.replace(/\$([A-Z]{1,5})/g,
+          '<a href="https://stocktwits.com/symbol/$1" target="_blank">$$$1</a>');
+        return text;
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // loadIframe - simple URL embed                               //
+      /////////////////////////////////////////////////////////////////
+      function loadIframe(url) {
+        const wrap = document.getElementById("widget-wrap");
+        wrap.innerHTML = `<iframe src="${url}" style="width:100%;height:100%;border:none;background:#0d1117;" allow="autoplay"></iframe>`;
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // loadSource - dispatch to correct loader                      //
+      /////////////////////////////////////////////////////////////////
+      function loadSource(key, symbol) {
+        const src = SOURCES.find((s) => s.key === key);
+        if (!src) return;
+
+        _currentKey = key;
+        document.getElementById("titlebar-label").textContent = `News — ${src.label}`;
+
+        const symWrap = document.getElementById("symbol-wrap");
+        symWrap.classList.toggle("hidden", !src.symbolFilter);
+
+        if (src.type === "tradingview-market")      loadTradingViewMarket();
+        else if (src.type === "stocktwits-api")     loadStockTwits(symbol || src.defaultSymbol);
+        else if (src.type === "iframe")             loadIframe(src.url);
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // buildTabs - inject tab buttons before symbol-wrap            //
+      /////////////////////////////////////////////////////////////////
+      function buildTabs() {
+        const bar     = document.getElementById("tab-bar");
+        const symWrap = document.getElementById("symbol-wrap");
+
+        SOURCES.forEach((src, idx) => {
+          const btn       = document.createElement("button");
+          btn.className   = "tab-btn" + (idx === 0 ? " active" : "");
+          btn.textContent = src.label;
+          btn.dataset.key = src.key;
+
+          btn.addEventListener("click", function onTabClick() {
+            document.querySelector(".tab-btn.active")?.classList.remove("active");
+            btn.classList.add("active");
+            loadSource(src.key);
+          });
+
+          bar.insertBefore(btn, symWrap);
+        });
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // bindSymbolFilter                                             //
+      /////////////////////////////////////////////////////////////////
+      function bindSymbolFilter() {
+        const input = document.getElementById("symbol-input");
+        const btnGo = document.getElementById("btn-symbol");
+
+        function applySymbol() {
+          const sym = input.value.trim().toUpperCase();
+          if (!sym) return;
+          _currentSymbol = sym;
+          loadSource(_currentKey, sym);
+        }
+
+        btnGo.addEventListener("click", applySymbol);
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") applySymbol(); });
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // bindTitlebarButtons                                          //
+      /////////////////////////////////////////////////////////////////
+      function bindTitlebarButtons() {
+        const pinBtn = document.getElementById("btn-pin");
+
+        document.getElementById("btn-devtools").addEventListener("click",
+          () => window.electronAPI?.toolCmd("news", "devtools"));
+
+        document.getElementById("btn-min").addEventListener("click",
+          () => window.electronAPI?.toolCmd("news", "minimize"));
+
+        document.getElementById("btn-close").addEventListener("click",
+          () => window.electronAPI?.toolCmd("news", "close"));
+
+        pinBtn.addEventListener("click",
+          () => window.electronAPI?.toolCmd("news", "toggle-pin"));
+
+        window.electronAPI?.onToolPinChanged(
+          (isPinned) => pinBtn.classList.toggle("pinned", isPinned));
+      }
+
+      /////////////////////////////////////////////////////////////////
+      // init                                                         //
+      /////////////////////////////////////////////////////////////////
+      function init() {
+        buildTabs();
+        bindSymbolFilter();
+        bindTitlebarButtons();
+        loadSource(_currentKey);
+      }
+
+      return { init };
+
+    })();
+
+    ///////////////////////////////////////////////////////////////////
+    // ****                                                           //
+    ///////////////////////////////////////////////////////////////////
+    NewsApp.init();
+  </script>
+</body>
+</html>
